@@ -46,7 +46,7 @@ Before you start: you need about **25 GB free disk space** and a reasonably mode
 1. Hub → **Projects** → **New project**.
 2. Pick the **Universal 3D** template (it may say *3D (URP)*). Download it if it asks.
 3. **Project name:** `CityBlockDemo`
-   **Location:** e.g. `C:\Users\<you>\UnityProjects`
+   **Location:** e.g. `C:\UnityProjects` (avoid OneDrive-synced folders like Documents or Desktop)
 4. Untick *Unity Cloud / Version Control* if offered. We're using GitHub instead.
 5. Click **Create project**. The first open takes a few minutes.
 6. Once the editor is open, **close Unity** before Part 4.
@@ -55,16 +55,15 @@ Before you start: you need about **25 GB free disk space** and a reasonably mode
 
 ## Part 4 — Pull this repo into the project
 
-Open the project folder in File Explorer (`C:\Users\<you>\UnityProjects\CityBlockDemo`), right-click an empty area → **Open Git Bash here** (on Windows 11 it's under *Show more options*). Then run these one at a time.
+Open the project folder in File Explorer (`C:\UnityProjects\CityBlockDemo`), right-click an empty area → **Open Git Bash here** (on Windows 11 it's under *Show more options*). Then run these one at a time.
 
-Replace `<REPO-URL>` with the URL from the green **Code** button on the GitHub repo page.
 
 ```bash
 git init -b main
 ```
 
 ```bash
-git remote add origin <REPO-URL>
+git remote add origin https://github.com/alexbaillie/city-block-demo.git
 ```
 
 ```bash
@@ -156,6 +155,25 @@ git push
 ```
 
 The `.gitignore` already keeps Unity's huge generated folders (`Library`, `Temp`, `Logs`…) out of GitHub. Your first commit includes the Starter Assets and Unity's project settings, so it will be a bit bigger.
+
+---
+
+## Part 9 — Your second computer (laptop)
+
+Do Parts 1–8 on **one** machine first and push. The second machine is quicker:
+
+1. Install **Git** and **Unity Hub** (Parts 1–2). Install the **same Unity version**. It's written in `ProjectSettings/ProjectVersion.txt` on GitHub.
+2. In Git Bash, in a folder **outside OneDrive** (e.g. `C:\UnityProjects`), run:
+
+   ```bash
+   git clone https://github.com/alexbaillie/city-block-demo.git
+   ```
+
+3. Unity Hub → **Projects** → **Add** → *Add project from disk* → pick the `city-block-demo` folder. The first open takes a while.
+
+No need to import Starter Assets again, because they come down with the clone.
+
+**Switching between computers:** always `git push` before you leave one machine, and `git pull` **before** opening Unity on the other.
 
 ---
 
