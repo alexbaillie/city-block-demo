@@ -40,7 +40,7 @@ Set-StrictMode -Version 2
 
 $ProjectPath = Join-Path $ParentFolder $ProjectName
 $LogDir = Join-Path $ParentFolder ($ProjectName + '-setup-logs')
-$HubExe = Join-Path $env:ProgramFiles 'Unity Hub\Unity Hub.exe'
+$HubExe = $null   # found (or installed) in step 2
 $script:UnityExe = $null
 $script:Results = New-Object System.Collections.Generic.List[string]
 $script:StepNumber = 0
@@ -137,11 +137,38 @@ function Install-WithWinget([string]$Id, [string]$Name) {
     Write-Info "Installing $Name. Windows may ask for permission; click Yes."
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    & winget install --id $Id -e --source winget --accept-source-agreements --accept-package-agreements
+    # Out-Host so winget's messages are shown (a function's output would otherwise be swallowed).
+    & winget install --id $Id -e --source winget --accept-source-agreements --accept-package-agreements | Out-Host
     $code = $LASTEXITCODE
     $ErrorActionPreference = $previous
     Update-PathFromRegistry
+    if ($code -ne 0) { Write-Warn ("winget finished with code $code while installing $Name" + ' (0x{0:X8}).' -f $code) }
     return $code
+}
+
+function Find-UnityHub {
+    # Unity Hub can be installed for all users (Program Files) or just for you (AppData).
+    $candidates = New-Object System.Collections.Generic.List[string]
+    $candidates.Add((Join-Path $env:ProgramFiles 'Unity Hub\Unity Hub.exe'))
+    if (${env:ProgramFiles(x86)}) { $candidates.Add((Join-Path ${env:ProgramFiles(x86)} 'Unity Hub\Unity Hub.exe')) }
+    $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs\Unity Hub\Unity Hub.exe'))
+    $uninstallKeys = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*')
+    foreach ($entry in @(Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue |
+            Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like 'Unity Hub*' })) {
+        if ($entry.PSObject.Properties['InstallLocation'] -and $entry.InstallLocation) {
+            $candidates.Add((Join-Path $entry.InstallLocation.Trim('"') 'Unity Hub.exe'))
+        }
+        if ($entry.PSObject.Properties['DisplayIcon'] -and $entry.DisplayIcon) {
+            $candidates.Add(($entry.DisplayIcon -replace ',\d+$', '').Trim('"'))
+        }
+    }
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c) -and $c -like '*Unity Hub.exe') { return $c }
+    }
+    return $null
 }
 
 function Format-Arg([string]$Value) {
@@ -310,9 +337,26 @@ if (-not $script:GitExe) {
 }
 Write-Ok ('Git: ' + ((& $script:GitExe --version) -join ' '))
 
-if (-not (Test-Path $HubExe)) {
+$HubExe = Find-UnityHub
+if (-not $HubExe) {
     $null = Install-WithWinget 'Unity.UnityHub' 'Unity Hub'
-    if (-not (Test-Path $HubExe)) { Stop-Setup "Unity Hub still isn't at $HubExe after installing." }
+    for ($i = 0; $i -lt 10 -and -not $HubExe; $i++) {
+        $HubExe = Find-UnityHub
+        if (-not $HubExe) { Start-Sleep -Seconds 3 }   # the installer can take a moment to finish
+    }
+    while (-not $HubExe) {
+        Write-Warn 'Unity Hub was not found after the winget install (see its messages above).'
+        Write-Info 'Install it by hand instead:'
+        Write-Info '  1. In the browser that opens, click "Download for Windows" under Unity Hub.'
+        Write-Info '  2. Run the downloaded UnityHubSetup.exe and click through it (the defaults are fine).'
+        Write-Info '  3. Untick "Run Unity Hub" at the end if it is offered; this script opens it later.'
+        Start-Process 'https://unity.com/download'
+        Wait-Enter 'Press Enter when Unity Hub is installed'
+        $HubExe = Find-UnityHub
+        if (-not $HubExe -and -not (Read-YesNo 'Still not found. Look again?')) {
+            Stop-Setup 'Unity Hub is needed. Install it, then run this script again.'
+        }
+    }
 }
 Write-Ok "Unity Hub: $HubExe"
 
