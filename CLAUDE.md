@@ -18,10 +18,14 @@ A first step towards an open-world, third-person action-adventure game (in the s
 - `Assets/CityDemo/Editor/CityBlockBuilder.cs`: the **City Demo** editor menu. *Build Demo Scene (one click)* creates a new scene, builds the city block from primitives (roads, sidewalks, buildings, lights, trees, parked cars, invisible boundary walls), adds the Starter Assets player and camera at `PlayerSpawn`, and saves `Assets/Scenes/CityBlock.unity`. Materials are saved in `Assets/CityDemo/Materials/`.
 - `Assets/CityDemo/Scripts/GamepadStatusHUD.cs`: the F1 help panel with live controller and stick readout.
 - `Assets/CityDemo/Scripts/PlayerSafetyNet.cs`: respawns the player when they fall or press R / Back.
+- `Assets/CityDemo/Editor/CityDemoAutomation.cs`: batch-mode steps for the setup script (install packages, switch to URP, convert Starter Assets materials to URP/Lit, build and check the scene, open and press Play). Prints `[CityDemo] PASS/FAIL` lines.
+- `Assets/CityDemo/Tests/`: play-mode smoke test (player stands, walks, respawns). Run from Window > General > Test Runner, or `-runTests -testPlatform PlayMode -assemblyNames CityDemo.Tests`.
+- `tools/setup-windows.ps1`: one-shot Windows setup (winget installs, Unity 6 LTS via Hub CLI, project creation, repo merge, packages, URP, Starter Assets pause, build, test, Play, controller check, commit and push). Pauses for Unity sign-in and the Asset Store import. Logs in `C:\UnityProjects\CityBlockDemo-setup-logs`.
 - `SETUP_GUIDE.md`: the owner-facing, step-by-step setup guide. Keep it in sync when setup changes.
 
 ## Status (keep this updated)
 - [x] Scripts written and compile-checked against Unity reference assemblies, but **not yet run inside the Unity editor**.
+- [x] `tools/setup-windows.ps1`, `CityDemoAutomation.cs` and the play-mode test written; PowerShell parse-checked and C# compile-checked (against 2021-era reference assemblies), **not yet run on Windows**.
 - [ ] Git, Unity Hub and Unity 6 LTS installed on the desktop PC
 - [ ] Unity project created and this repo merged into it (SETUP_GUIDE Part 4), first full commit pushed
 - [ ] Starter Assets imported, *Build Demo Scene* run, walked around in Play mode

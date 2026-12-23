@@ -34,7 +34,7 @@ namespace CityDemo.EditorTools
         private const string SpawnName = "PlayerSpawn";
         private const string HudName = "DemoHUD";
         private const string MaterialFolder = "Assets/CityDemo/Materials";
-        private const string ScenePath = "Assets/Scenes/CityBlock.unity";
+        public const string ScenePath = "Assets/Scenes/CityBlock.unity";
         private const string MenuRoot = "City Demo/";
 
         private static readonly Dictionary<string, Material> MaterialCache = new Dictionary<string, Material>();
@@ -55,17 +55,31 @@ namespace CityDemo.EditorTools
 
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
+            string playerReport = BuildDemoSceneUnattended();
+
+            EditorUtility.DisplayDialog("City Demo",
+                "Built and saved " + ScenePath + ".\n\n" + playerReport +
+                "\n\nPress the Play button (top centre) to walk around.", "OK");
+        }
+
+        /// <summary>
+        /// Builds and saves the demo scene without any dialogs, replacing an existing one.
+        /// Used by the menu item above and by tools/setup-windows.ps1 (via CityDemoAutomation).
+        /// Returns the player report.
+        /// </summary>
+        public static string BuildDemoSceneUnattended()
+        {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
             BuildCity(DefaultSeed);
             string playerReport = AddPlayer(false);
 
             EnsureFolder("Assets/Scenes");
-            EditorSceneManager.SaveScene(scene, ScenePath);
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+            {
+                throw new IOException("Couldn't save " + ScenePath);
+            }
             AddSceneToBuildSettings(ScenePath);
-
-            EditorUtility.DisplayDialog("City Demo",
-                "Built and saved " + ScenePath + ".\n\n" + playerReport +
-                "\n\nPress the Play button (top centre) to walk around.", "OK");
+            return playerReport;
         }
 
         [MenuItem(MenuRoot + "1. Build City Block (in current scene)", priority = 20)]

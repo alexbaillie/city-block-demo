@@ -17,6 +17,23 @@ Total time: about **2–4 hours**, and roughly half of that is waiting for downl
 
 Before you start: you need about **25 GB free disk space** and a reasonably modern PC (any GPU from the last ~8 years is fine for this demo).
 
+## Quick way: let a script do most of it
+
+`tools/setup-windows.ps1` does Parts 1-8 for you and checks that everything works. It stops and asks before installing anything, and it pauses for the two things only you can do: signing in to Unity, and adding Starter Assets from the Asset Store.
+
+Open **PowerShell** (Windows key, type *PowerShell*, Enter) and run these two lines:
+
+```powershell
+irm https://raw.githubusercontent.com/alexbaillie/city-block-demo/main/tools/setup-windows.ps1 -OutFile $env:TEMP\city-setup.ps1
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File $env:TEMP\city-setup.ps1
+```
+
+If a step fails, fix what it says and run the second line again: finished steps are skipped. Logs are in `C:\UnityProjects\CityBlockDemo-setup-logs`. The manual steps below do the same thing by hand.
+
+
 ---
 
 ## Part 1 — Install Git
