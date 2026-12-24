@@ -418,6 +418,7 @@ if ($licenseFiles.Count -gt 0 -and -not (Read-YesNo 'A Unity license seems to be
     Write-Info '  2. If Hub offers a license, choose "Unity Personal" and accept.'
     Write-Info '     If it doesn''t: gear icon (Preferences) > Licenses > Add > "Get a free personal license".'
     Write-Info '  3. If Hub offers to install an editor, click Skip. This script installs the right one.'
+    Write-Info '  The Projects list in Hub is empty for now. That is normal: the script creates the project later.'
     Wait-Enter 'Press Enter when you are signed in and the Personal license shows under Licenses'
     Write-Ok 'Unity sign-in done (checked again when the project is created).'
 }
@@ -726,4 +727,5 @@ if ($code -eq 0) { Write-Ok "Pushed to GitHub ($Branch)." } else { Write-Bad 'Pu
 
 Show-Summary
 Write-Host ''
-Write-Host '  All done. Next time: open the project from Unity Hub > Projects.' -ForegroundColor Green
+Write-Host '  All done. To open the game from Unity Hub next time, add it to the list once:' -ForegroundColor Green
+Write-Host ('  Unity Hub > Projects > Add (top right) > Add project from disk > ' + $ProjectPath) -ForegroundColor Green
