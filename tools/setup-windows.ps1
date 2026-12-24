@@ -189,6 +189,10 @@ function Find-UnityHub {
         } catch { }
     }
     if (Test-Path $script:HubPathFile) { $candidates.Add((Get-Content $script:HubPathFile -Raw).Trim()) }
+    # If Hub is running, Windows knows exactly where its exe is.
+    foreach ($proc in @(Get-Process -Name 'Unity Hub' -ErrorAction SilentlyContinue)) {
+        try { if ($proc.Path) { $candidates.Add($proc.Path) } } catch { }
+    }
 
     foreach ($c in $candidates) {
         if ($c -and $c -like '*Unity Hub.exe' -and (Test-Path $c)) { return $c }
@@ -371,8 +375,9 @@ if (-not $HubExe) {
     }
     if (-not $HubExe) {
         Write-Warn 'Unity Hub is installed but the script cannot find Unity Hub.exe.'
-        Write-Info 'Find it: Windows key, type "Unity Hub", right-click it > Open file location. If that shows a shortcut,'
-        Write-Info 'right-click the shortcut > Properties and copy the Target box. Or press Enter to skip this.'
+        Write-Info 'Easiest: open Unity Hub, then in a second PowerShell window run'
+        Write-Info '  (Get-Process "Unity Hub" | Select-Object -First 1).Path'
+        Write-Info 'and paste the line it prints here. Or press Enter to skip this.'
         $typed = (Read-Host '  Paste the full path to Unity Hub.exe').Trim().Trim('"')
         if ($typed -and (Test-Path $typed) -and $typed -like '*Unity Hub.exe') {
             $HubExe = $typed
