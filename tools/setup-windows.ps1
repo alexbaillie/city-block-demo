@@ -42,6 +42,7 @@ $ProjectPath = Join-Path $ParentFolder $ProjectName
 $LogDir = Join-Path $ParentFolder ($ProjectName + '-setup-logs')
 $HubExe = $null   # found (or installed) in step 2
 $script:HubPathFile = Join-Path $LogDir 'unity-hub-path.txt'   # remembers a path you typed in
+$script:UnityPathFile = Join-Path $LogDir 'unity-editor-path.txt'
 $script:UnityExe = $null
 $script:Results = New-Object System.Collections.Generic.List[string]
 $script:StepNumber = 0
@@ -189,6 +190,10 @@ function Find-UnityHub {
         } catch { }
     }
     if (Test-Path $script:HubPathFile) { $candidates.Add((Get-Content $script:HubPathFile -Raw).Trim()) }
+    # Microsoft Store (MSIX) version: lives in the protected WindowsApps folder.
+    foreach ($pkg in @(Get-AppxPackage -Name 'UnityTechnologies.UnityHub' -ErrorAction SilentlyContinue)) {
+        if ($pkg.InstallLocation) { $candidates.Add((Join-Path $pkg.InstallLocation 'app\Unity Hub.exe')) }
+    }
     # If Hub is running, Windows knows exactly where its exe is.
     foreach ($proc in @(Get-Process -Name 'Unity Hub' -ErrorAction SilentlyContinue)) {
         try { if ($proc.Path) { $candidates.Add($proc.Path) } } catch { }
@@ -198,6 +203,25 @@ function Find-UnityHub {
         if ($c -and $c -like '*Unity Hub.exe' -and (Test-Path $c)) { return $c }
     }
     return $null
+}
+
+function Test-StoreHub {
+    return ($HubExe -and $HubExe -like '*\WindowsApps\*')
+}
+
+function Start-Hub {
+    # The Microsoft Store version of Unity Hub can't be started from its exe path; start it as an app.
+    try {
+        if (Test-StoreHub) {
+            $pkg = Get-AppxPackage -Name 'UnityTechnologies.UnityHub' | Select-Object -First 1
+            $appId = @((Get-AppxPackageManifest $pkg).Package.Applications.Application)[0].Id
+            Start-Process ('shell:AppsFolder\' + $pkg.PackageFamilyName + '!' + $appId)
+        } else {
+            Start-Process -FilePath $HubExe
+        }
+    } catch {
+        Write-Warn 'Could not start Unity Hub automatically. Open it yourself: Windows key, type "Unity Hub", Enter.'
+    }
 }
 
 function Format-Arg([string]$Value) {
@@ -252,17 +276,39 @@ function Test-LicenseProblem([string]$LogFile) {
     return ($hits.Count -gt 0)
 }
 
+function Get-UnityVersionFromExe([string]$Exe) {
+    # ...\6000.3.5f1\Editor\Unity.exe -> 6000.3.5f1 (folder name, else the file's version info).
+    if (-not $Exe -or -not (Test-Path $Exe)) { return $null }
+    $folder = Split-Path (Split-Path $Exe -Parent) -Parent
+    $name = Split-Path $folder -Leaf
+    if ($name -match '^\d+\.\d+\.\d+[a-z]\d+$') { return $name }
+    $info = (Get-Item $Exe).VersionInfo
+    if ($info.ProductVersion -match '(\d+\.\d+\.\d+[a-z]\d+)') { return $Matches[1] }
+    return $null
+}
+
 function Get-InstalledUnity6 {
     $roots = New-Object System.Collections.Generic.List[string]
     $roots.Add((Join-Path $env:ProgramFiles 'Unity\Hub\Editor'))
-    $secondary = Join-Path $env:APPDATA 'UnityHub\secondaryInstallPath.json'
-    if (Test-Path $secondary) {
+    $roots.Add((Join-Path $env:ProgramFiles 'Unity\Editors'))
+    # Hub's "install location" setting. The Store version keeps its settings in a private AppData copy.
+    $settings = @(Join-Path $env:APPDATA 'UnityHub\secondaryInstallPath.json')
+    $settings += @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Packages') -Directory -Filter 'UnityTechnologies.UnityHub_*' -ErrorAction SilentlyContinue |
+        ForEach-Object { Join-Path $_.FullName 'LocalCache\Roaming\UnityHub\secondaryInstallPath.json' })
+    foreach ($secondary in $settings) {
+        if (-not (Test-Path $secondary)) { continue }
         try {
             $p = (Get-Content $secondary -Raw | ConvertFrom-Json)
             if ($p -is [string] -and $p.Trim() -ne '') { $roots.Add($p.Trim()) }
         } catch { }
     }
     $found = @()
+    # An editor path you pasted in earlier.
+    if (Test-Path $script:UnityPathFile) {
+        $exe = (Get-Content $script:UnityPathFile -Raw).Trim()
+        $ver = Get-UnityVersionFromExe $exe
+        if ($ver -like '6000.*') { $found += [pscustomobject]@{ Version = $ver; Exe = $exe } }
+    }
     foreach ($root in $roots) {
         if (-not (Test-Path $root)) { continue }
         foreach ($dir in (Get-ChildItem $root -Directory -Filter '6000.*' -ErrorAction SilentlyContinue)) {
@@ -416,7 +462,7 @@ $licenseFiles = @(@(
 if ($licenseFiles.Count -gt 0 -and -not (Read-YesNo 'A Unity license seems to be on this PC already. Open Unity Hub to check anyway?' $false)) {
     Write-Ok 'Using the Unity license already on this PC.'
 } else {
-    Start-Process -FilePath $HubExe
+    Start-Hub
     Write-Info 'Unity Hub is opening. In Unity Hub:'
     Write-Info '  1. Click "Sign in" (top left, or the person icon). Sign in or create a free Unity ID in the browser,'
     Write-Info '     then let the browser open Unity Hub again.'
@@ -449,6 +495,11 @@ if ($installed.Count -gt 0) {
     }
 
     $installedOk = $false
+    if ($target -and (Test-StoreHub)) {
+        Write-Info ('Newest Unity 6 LTS: ' + $target.Version)
+        Write-Info 'Your Unity Hub is the Microsoft Store version, which this script cannot drive from the command line.'
+        $target = $null
+    }
     if ($target) {
         Write-Info ('Newest Unity 6 LTS: ' + $target.Version)
         if (Read-YesNo ('Install Unity ' + $target.Version + ' through Unity Hub now? It is a large download (several GB).')) {
@@ -467,11 +518,25 @@ if ($installed.Count -gt 0) {
         Write-Warn 'Install the editor by hand in Unity Hub instead:'
         Write-Info '  Unity Hub > Installs (left) > Install Editor > pick the Unity 6 version marked LTS > Install.'
         Write-Info '  On "Add modules" you can tick Microsoft Visual Studio Community (optional).'
-        Start-Process -FilePath $HubExe
+        Start-Hub
         while ($installed.Count -eq 0) {
             Wait-Enter 'Press Enter when the editor install has finished'
             $installed = @(Get-InstalledUnity6)
-            if ($installed.Count -eq 0) { Write-Warn 'No Unity 6 editor found yet under Program Files\Unity\Hub\Editor.' }
+            if ($installed.Count -eq 0) {
+                Write-Warn 'The script cannot find a Unity 6 editor yet.'
+                Write-Info 'If Hub shows it as installed: Installs > the gear or three dots next to it > Show in Explorer.'
+                Write-Info 'Open the Editor folder, Shift + right-click Unity.exe > Copy as path, and paste it here (or press Enter to wait).'
+                $typed = (Read-Host '  Path to Unity.exe').Trim().Trim('"')
+                if ($typed) {
+                    $ver = Get-UnityVersionFromExe $typed
+                    if ($ver -like '6000.*') {
+                        Set-Content -Path $script:UnityPathFile -Value $typed
+                        $installed = @([pscustomobject]@{ Version = $ver; Exe = $typed })
+                    } else {
+                        Write-Warn "That isn't a Unity 6 Unity.exe (version: $ver)."
+                    }
+                }
+            }
         }
     }
     $script:UnityExe = $installed[0].Exe
@@ -497,7 +562,7 @@ if (Test-Path $versionFile) {
         if ($ok -and (Test-Path $versionFile)) { $created = $true; break }
         if (Test-LicenseProblem $script:LastUnityLog) {
             Write-Warn 'Unity says there is no active license.'
-            Start-Process -FilePath $HubExe
+            Start-Hub
             Write-Info 'In Unity Hub: sign in, then gear icon > Licenses > Add > "Get a free personal license".'
             Wait-Enter 'Press Enter to try again'
         } elseif ($attempt -lt 3) {
