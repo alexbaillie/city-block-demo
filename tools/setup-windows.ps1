@@ -41,6 +41,7 @@ Set-StrictMode -Version 2
 $ProjectPath = Join-Path $ParentFolder $ProjectName
 $LogDir = Join-Path $ParentFolder ($ProjectName + '-setup-logs')
 $HubExe = $null   # found (or installed) in step 2
+$script:HubPathFile = Join-Path $LogDir 'unity-hub-path.txt'   # remembers a path you typed in
 $script:UnityExe = $null
 $script:Results = New-Object System.Collections.Generic.List[string]
 $script:StepNumber = 0
@@ -142,7 +143,13 @@ function Install-WithWinget([string]$Id, [string]$Name) {
     $code = $LASTEXITCODE
     $ErrorActionPreference = $previous
     Update-PathFromRegistry
-    if ($code -ne 0) { Write-Warn ("winget finished with code $code while installing $Name" + ' (0x{0:X8}).' -f $code) }
+    # 0x8A15002B / 0x8A150061: already installed, nothing newer to upgrade to. That's fine.
+    if ($code -eq -1978335189 -or $code -eq -1978335135) {
+        Write-Info "winget says $Name is already installed."
+        $code = 0
+    } elseif ($code -ne 0) {
+        Write-Warn ("winget finished with code $code while installing $Name" + ' (0x{0:X8}).' -f $code)
+    }
     return $code
 }
 
@@ -165,8 +172,26 @@ function Find-UnityHub {
             $candidates.Add(($entry.DisplayIcon -replace ',\d+$', '').Trim('"'))
         }
     }
+    # "App Paths" registration and Start menu shortcuts point at wherever it really is.
+    foreach ($key in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Unity Hub.exe',
+                       'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Unity Hub.exe')) {
+        $item = Get-ItemProperty $key -ErrorAction SilentlyContinue
+        if ($item -and $item.PSObject.Properties['(default)']) { $candidates.Add(([string]$item.'(default)').Trim('"')) }
+    }
+    $menus = @((Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),
+               (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),
+               (Join-Path $env:PUBLIC 'Desktop'), [Environment]::GetFolderPath('Desktop'))
+    $shell = $null
+    foreach ($lnk in @(Get-ChildItem $menus -Filter 'Unity Hub*.lnk' -Recurse -ErrorAction SilentlyContinue)) {
+        try {
+            if (-not $shell) { $shell = New-Object -ComObject WScript.Shell }
+            $candidates.Add($shell.CreateShortcut($lnk.FullName).TargetPath)
+        } catch { }
+    }
+    if (Test-Path $script:HubPathFile) { $candidates.Add((Get-Content $script:HubPathFile -Raw).Trim()) }
+
     foreach ($c in $candidates) {
-        if ($c -and (Test-Path $c) -and $c -like '*Unity Hub.exe') { return $c }
+        if ($c -and $c -like '*Unity Hub.exe' -and (Test-Path $c)) { return $c }
     }
     return $null
 }
@@ -343,6 +368,18 @@ if (-not $HubExe) {
     for ($i = 0; $i -lt 10 -and -not $HubExe; $i++) {
         $HubExe = Find-UnityHub
         if (-not $HubExe) { Start-Sleep -Seconds 3 }   # the installer can take a moment to finish
+    }
+    if (-not $HubExe) {
+        Write-Warn 'Unity Hub is installed but the script cannot find Unity Hub.exe.'
+        Write-Info 'Find it: Windows key, type "Unity Hub", right-click it > Open file location. If that shows a shortcut,'
+        Write-Info 'right-click the shortcut > Properties and copy the Target box. Or press Enter to skip this.'
+        $typed = (Read-Host '  Paste the full path to Unity Hub.exe').Trim().Trim('"')
+        if ($typed -and (Test-Path $typed) -and $typed -like '*Unity Hub.exe') {
+            $HubExe = $typed
+            Set-Content -Path $script:HubPathFile -Value $typed
+        } elseif ($typed) {
+            Write-Warn "That path doesn't point to Unity Hub.exe."
+        }
     }
     while (-not $HubExe) {
         Write-Warn 'Unity Hub was not found after the winget install (see its messages above).'
